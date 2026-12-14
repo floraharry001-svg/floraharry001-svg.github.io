@@ -4,11 +4,15 @@ on:
     branches: [main]
     paths:
       - 'publish.py'
-      - '.github/workflows/pages.yml'
+      - 'studio.py'
+      - 'features.json'
+      - 'interaction.js'
+      - 'studio.css'
+      - 'landmarks.json'
   workflow_dispatch:
     inputs:
       notify:
-        description: Send the current URL list to Bing IndexNow
+        description: Notify IndexNow of the new planners and QC guides
         type: boolean
         default: false
 permissions:
@@ -37,7 +41,7 @@ jobs:
           path: independent
           persist-credentials: false
       - uses: actions/configure-pages@v5
-      - name: Build and validate 66 site roots
+      - name: Build and validate 132 site roots
         run: python3 publish.py
       - uses: actions/upload-pages-artifact@v4
         with:
@@ -45,9 +49,9 @@ jobs:
       - name: Deploy to GitHub Pages
         id: publish
         uses: actions/deploy-pages@v4
-      - name: Check the published URLs and submit the initial release to Bing
+      - name: Check public pages and notify IndexNow on request
         env:
-          NOTIFY: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, 'Create pages.yml')) || inputs.notify }}
+          NOTIFY: ${{ inputs.notify }}
         run: |
           if [ "$NOTIFY" = "true" ]; then
             python3 publish.py --test --notify
