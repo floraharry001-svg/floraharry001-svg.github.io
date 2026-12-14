@@ -3,7 +3,8 @@ from pathlib import Path
 from html import escape as esc
 from xml.etree import ElementTree as ET
 from urllib.request import urlopen,Request
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from concurrent.futures import ThreadPoolExecutor
 import base64, json, os, re, sys, time
 
@@ -158,14 +159,21 @@ def online(send):
    reports.append(u)
  report(f'HTTP 200 and matching canonical tags for {len(reports)} live URLs. Both webmaster verification markers are present.')
  if not send:return
- data=dict(host=BASE.split('/')[2],key=KEY,keyLocation=BASE+KEY+'.txt',urlList=urls)
- req=Request('https://www.bing.com/indexnow',data=json.dumps(data).encode(),headers={'Content-Type':'application/json; charset=utf-8'})
+ # The UTF-8 validation file is at /{key}.txt, the standard root location.
+ assert urlsplit(BASE).path=='/' and re.fullmatch('[a-zA-Z0-9-]{8,128}',KEY)
+ assert get(BASE+KEY+'.txt')==KEY
+ data=dict(host=urlsplit(BASE).hostname,key=KEY,urlList=urls)
+ req=Request('https://api.indexnow.org/indexnow',data=json.dumps(data).encode(),headers={'Content-Type':'application/json; charset=utf-8','User-Agent':'AgentIndex-Publisher/1.0'})
  try:
   with urlopen(req,timeout=30) as response:
    assert response.status in (200,202)
-   report(f'Bing IndexNow · HTTP {response.status} · {len(urls)} URLs')
+   report(f'IndexNow · HTTP {response.status} · {len(urls)} URLs')
  except HTTPError as e:
-  report(f'Bing returned HTTP {e.code}. The site is deployed.');raise
+  print(f'::warning::IndexNow rejected the notification (HTTP {e.code}). Review the key and the webmaster reports.')
+  report(f'IndexNow notification failed (HTTP {e.code}). No retry scheduled. The Pages deployment and live checks passed.')
+ except (URLError,TimeoutError) as e:
+  print('::warning::IndexNow request could not be confirmed.')
+  report(f'IndexNow response unconfirmed ({type(e).__name__}). Check webmaster reports before retrying.')
 
 if __name__=='__main__':
  if '--test' in sys.argv:online('--notify' in sys.argv)
