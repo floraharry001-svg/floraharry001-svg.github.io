@@ -24,6 +24,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pages:
+    if: github.event_name != 'workflow_dispatch' || !inputs.notify
     runs-on: ubuntu-latest
     timeout-minutes: 12
     environment:
@@ -49,12 +50,26 @@ jobs:
       - name: Deploy to GitHub Pages
         id: publish
         uses: actions/deploy-pages@v4
-      - name: Check public pages and notify IndexNow on request
-        env:
-          NOTIFY: ${{ inputs.notify }}
+      - name: Check the public deployment
+        run: python3 publish.py --test
+  notify:
+    if: github.event_name == 'workflow_dispatch' && inputs.notify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check out the reviewed static site sources
+        uses: actions/checkout@v6
+        with:
+          repository: floraharry001-svg/independent-shopping-sites
+          ref: 7354e6b9063780783f60cfd479069c38a4296e87
+          path: independent
+          persist-credentials: false
+      - name: Compare the public maps and all URLs before notifying IndexNow
         run: |
-          if [ "$NOTIFY" = "true" ]; then
-            python3 publish.py --test --notify
-          else
-            python3 publish.py --test
-          fi
+          python3 publish.py
+          python3 publish.py --test --notify
