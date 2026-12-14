@@ -110,6 +110,19 @@ def build():
     assert 'localhost' not in url
     titles.add(title);urls.append(url)
  assert len(urls)==len(set(urls))==265
+ # Track the 66 editorial sites individually in Search Console. The root
+ # directory remains in the full sitemap; it does not belong to a platform.
+ maps=sorted(OUT.glob('*/sitemap.xml'))
+ assert len(maps)==66
+ pages=[]
+ for path in maps:
+  locs=[n.text for n in ET.parse(path).iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
+  assert len(locs)==4 and all(u.startswith(BASE+path.parent.name+'/') for u in locs)
+  pages.extend(locs)
+ assert sorted(pages)==sorted(urls[1:])
+ index='<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+ index+=''.join(' <sitemap><loc>'+BASE+p.relative_to(OUT).as_posix()+'</loc></sitemap>\n' for p in maps)
+ write(OUT/'sites-index.xml',index+'</sitemapindex>\n')
  directory(media)
  write(OUT/GOOGLE,'google-site-verification: '+GOOGLE)
  write(OUT/(KEY+'.txt'),KEY)
@@ -144,7 +157,7 @@ def online(send):
  attempts=12
  for i in range(attempts):
   try:
-   if get(BASE+KEY+'.txt',1).strip()==KEY and get(BASE+'sitemap.xml',1)==(OUT/'sitemap.xml').read_text():break
+   if get(BASE+KEY+'.txt',1).strip()==KEY and all(get(BASE+p,1)==(OUT/p).read_text() for p in ('sitemap.xml','sites-index.xml')):break
   except (AssertionError,OSError):pass
   time.sleep(6)
  else:raise RuntimeError('Waiting for the new sitemap or key')
@@ -152,6 +165,14 @@ def online(send):
  assert BING in get(BASE)
  urls=[n.text for n in ET.parse(OUT/'sitemap.xml').iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
  assert len(urls)==265
+ maps=[n.text for n in ET.parse(OUT/'sites-index.xml').iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
+ assert len(maps)==len(set(maps))==66
+ def verify_map(u):
+  time.sleep(.18)
+  assert get(u)==(OUT/u.removeprefix(BASE)).read_text()
+ with ThreadPoolExecutor(max_workers=3) as pool:
+  list(pool.map(verify_map,maps))
+ report('Verified the sitemap index and all 66 individual site maps online.')
  reports=[]
  with ThreadPoolExecutor(max_workers=3) as pool:
   for i,u in enumerate(pool.map(test,urls),1):
